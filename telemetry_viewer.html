@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>勒索病毒遥测数据可视化</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #f0f4f8; color: #1a202c;
+            font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            min-height: 100vh;
+        }
+        /* 顶部导航 */
+        .navbar {
+            background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%);
+            color: #fff; padding: 16px 32px;
+            display: flex; align-items: center; justify-content: space-between;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .navbar h1 { font-size: 20px; font-weight: 600; }
+        .navbar .subtitle { font-size: 13px; opacity: 0.85; }
+        /* 主内容 */
+        .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+        /* 加载区 */
+        .drop-zone {
+            border: 2px dashed #cbd5e1; border-radius: 12px;
+            padding: 60px 24px; text-align: center;
+            background: #fff; cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            margin-bottom: 24px;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #2563eb; background: #eff6ff;
+        }
+        .drop-zone .icon { font-size: 48px; margin-bottom: 16px; }
+        .drop-zone .hint { color: #64748b; font-size: 14px; }
+        .drop-zone .hint b { color: #2563eb; }
+        .drop-zone input[type="file"] { display: none; }
+        /* 区块 */
+        .section {
+            background: #fff; border-radius: 12px; padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border: 1px solid #e2e8f0;
+        }
+        .section h2 {
+            font-size: 16px; font-weight: 600; color: #1e3a5f;
+            margin-bottom: 16px; padding-bottom: 10px;
+            border-bottom: 2px solid #e2e8f0;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .section h2 .dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: #2563eb; display: inline-block;
+        }
+        /* 统计卡片 */
+        .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+        .stat-card {
+            flex: 1; min-width: 140px;
+            background: #fff; border-radius: 12px; padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+            border: 1px solid #e2e8f0;
+            text-align: center;
+        }
+        .stat-card .icon { font-size: 24px; margin-bottom: 8px; }
+        .stat-card .number { font-size: 28px; font-weight: 700; color: #1e3a5f; }
+        .stat-card .number.id-num {
+            font-size: 14px; font-family: 'Consolas', monospace;
+            word-break: break-all; line-height: 1.4;
+        }
+        .stat-card .label { color: #64748b; margin-top: 4px; font-size: 12px; font-weight: 500; }
+        .stat-card.accent .number { color: #dc2626; }
+        .stat-card.success .number { color: #059669; }
+        /* 基本信息 */
+        .info-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px; margin-bottom: 24px;
+        }
+        .info-item {
+            background: #f8fafc; padding: 12px 16px; border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+        .info-item .info-label { font-size: 11px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .info-item .info-value { font-size: 15px; font-weight: 600; color: #1e3a5f; margin-top: 4px; word-break: break-all; }
+        .info-item .info-value.mono { font-family: 'Consolas', monospace; font-size: 13px; }
+        /* MITRE 矩阵 */
+        .mitre-phases { display: flex; flex-direction: column; gap: 16px; }
+        .mitre-phase {
+            border: 1px solid #e2e8f0; border-radius: 8px;
+            overflow: hidden;
+        }
+        .mitre-phase-header {
+            background: #f8fafc; padding: 10px 16px;
+            font-size: 14px; font-weight: 600; color: #475569;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .mitre-phase-header .phase-badge {
+            display: inline-block; padding: 2px 8px; border-radius: 4px;
+            font-size: 11px; font-weight: 600; color: #fff;
+        }
+        .mitre-techniques { padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+        .mitre-tech {
+            display: inline-flex; flex-direction: column; gap: 2px;
+            background: #eff6ff; border: 1px solid #bfdbfe;
+            padding: 8px 12px; border-radius: 6px;
+            font-size: 12px; color: #1e40af; min-width: 180px;
+        }
+        .mitre-tech .tech-id {
+            font-weight: 700; font-family: 'Consolas', monospace;
+            background: #1e40af; color: #fff;
+            padding: 1px 6px; border-radius: 3px; font-size: 11px;
+            display: inline-block; width: fit-content;
+        }
+        .mitre-tech .tech-en { font-size: 11px; color: #3b82f6; }
+        .mitre-tech .tech-zh { font-size: 12px; font-weight: 600; color: #1e3a5f; }
+        /* 拓扑图 */
+        .topo-container {
+            position: relative; min-height: 100px;
+            background: #f8fafc; border-radius: 8px;
+            border: 1px solid #e2e8f0; padding: 16px;
+            overflow-x: auto;
+        }
+        .topo-svg { width: 100%; min-height: 80px; }
+        .topo-node {
+            cursor: default;
+        }
+        .topo-node rect {
+            rx: 8; ry: 8; stroke-width: 2;
+        }
+        .topo-node text {
+            font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            font-size: 12px; text-anchor: middle;
+            pointer-events: none;
+        }
+        .topo-edge {
+            stroke: #94a3b8; stroke-width: 2;
+            fill: none; marker-end: url(#arrowhead);
+        }
+        .topo-edge.fail { stroke: #ef4444; stroke-dasharray: 6,3; }
+        .topo-edge.success { stroke: #22c55e; }
+        .topo-edge { stroke: #d97706; stroke-dasharray: 4,3; }
+        .topo-edge-label {
+            font-size: 10px; fill: #64748b; text-anchor: middle;
+        }
+        .topo-legend {
+            display: flex; gap: 16px; margin-top: 12px; font-size: 12px; color: #64748b;
+        }
+        .topo-legend-item { display: flex; align-items: center; gap: 6px; }
+        .topo-legend-line {
+            width: 24px; height: 3px; border-radius: 2px;
+        }
+        .topo-empty { color: #94a3b8; text-align: center; padding: 40px; font-size: 13px; }
+        /* IOC 展示 */
+        .ioc-tabs {
+            display: flex; gap: 4px; margin-bottom: 16px;
+            border-bottom: 2px solid #e2e8f0; padding-bottom: 0;
+        }
+        .ioc-tab {
+            padding: 8px 16px; cursor: pointer;
+            font-size: 13px; font-weight: 600; color: #64748b;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px; transition: all 0.2s;
+            background: none; border-top: none; border-left: none; border-right: none;
+        }
+        .ioc-tab:hover { color: #2563eb; }
+        .ioc-tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+        .ioc-tab .badge {
+            display: inline-block; min-width: 18px; height: 18px;
+            line-height: 18px; text-align: center;
+            background: #e2e8f0; color: #475569;
+            border-radius: 9px; font-size: 10px; font-weight: 700;
+            margin-left: 4px; padding: 0 4px;
+        }
+        .ioc-tab.active .badge { background: #2563eb; color: #fff; }
+        .ioc-panel { display: none; }
+        .ioc-panel.active { display: block; }
+        .ioc-list { display: flex; flex-direction: column; gap: 6px; }
+        .ioc-item {
+            display: flex; align-items: flex-start; justify-content: space-between;
+            background: #f8fafc; padding: 8px 12px; border-radius: 6px;
+            border: 1px solid #e2e8f0; font-size: 13px;
+            font-family: 'Consolas', monospace;
+        }
+        .ioc-item .ioc-text {
+            flex: 1; word-break: break-all; white-space: pre-wrap;
+            line-height: 1.5;
+        }
+        .ioc-empty { color: #94a3b8; text-align: center; padding: 24px; font-size: 13px; }
+        .btn-copy {
+            background: #2563eb; color: #fff; border: none;
+            padding: 4px 10px; border-radius: 4px; cursor: pointer;
+            font-size: 11px; font-weight: 600; margin-left: 8px;
+            white-space: nowrap; flex-shrink: 0;
+        }
+        .btn-copy:hover { background: #1d4ed8; }
+        .btn-copy-all {
+            background: #059669; color: #fff; border: none;
+            padding: 6px 14px; border-radius: 6px; cursor: pointer;
+            font-size: 12px; font-weight: 600;
+        }
+        .btn-copy-all:hover { background: #047857; }
+        .ioc-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px;
+        }
+        .ioc-header .ioc-title { font-size: 14px; font-weight: 600; color: #475569; }
+        /* 时间线 */
+        .timeline { position: relative; padding-left: 32px; }
+        .timeline::before {
+            content: ''; position: absolute; left: 11px; top: 0; bottom: 0;
+            width: 2px; background: #e2e8f0;
+        }
+        .timeline-item {
+            position: relative; margin-bottom: 16px;
+            display: flex; gap: 16px; align-items: flex-start;
+        }
+        .timeline-dot {
+            position: absolute; left: -32px; top: 4px;
+            width: 22px; height: 22px; border-radius: 50%;
+            border: 3px solid #fff;
+            box-shadow: 0 0 0 2px #e2e8f0;
+            z-index: 1;
+        }
+        .timeline-content {
+            flex: 1; background: #f8fafc; padding: 12px 16px;
+            border-radius: 8px; border: 1px solid #e2e8f0;
+        }
+        .timeline-time {
+            font-family: 'Consolas', monospace; font-size: 12px;
+            color: #94a3b8; margin-bottom: 4px;
+        }
+        .timeline-phase {
+            display: inline-block; padding: 2px 8px; border-radius: 4px;
+            font-size: 11px; font-weight: 600; color: #fff;
+            margin-bottom: 4px;
+        }
+        .timeline-msg { font-size: 13px; color: #334155; }
+        /* 阶段颜色 */
+        .phase-discovery { background: #2563eb; }
+        .phase-encrypt { background: #dc2626; }
+        .phase-c2 { background: #7c3aed; }
+        .phase-persist { background: #ea580c; }
+        .phase-evasion { background: #ca8a04; }
+        .phase-credential { background: #0891b2; }
+        .phase-network { background: #2563eb; }
+        .phase-lateral { background: #db2777; }
+        .phase-exfil { background: #991b1b; }
+        .phase-impact { background: #991b1b; }
+        .phase-default { background: #64748b; }
+        /* 隐藏状态 */
+        .hidden { display: none; }
+        /* 页脚 */
+        .footer {
+            text-align: center; color: #94a3b8; margin-top: 16px;
+            padding: 16px 0; font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <div>
+            <h1>勒索病毒遥测数据可视化</h1>
+            <div class="subtitle">安全培训 - 事件响应分析工具</div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 文件加载区 -->
+        <div class="drop-zone" id="dropZone">
+            <div class="icon">📂</div>
+            <div class="hint">
+                拖拽 <b>ransom_sim_telemetry.json</b> 到此处<br>
+                或 <b>点击选择文件</b>
+            </div>
+            <input type="file" id="fileInput" accept=".json">
+        </div>
+
+        <!-- 数据展示区（加载后显示） -->
+        <div id="contentArea" class="hidden">
+
+            <!-- 攻击概览 -->
+            <div class="stats" id="statsCards"></div>
+
+            <div class="section">
+                <h2><span class="dot"></span> 基本信息</h2>
+                <div class="info-grid" id="infoGrid"></div>
+            </div>
+
+            <!-- MITRE ATT&CK -->
+            <div class="section">
+                <h2><span class="dot"></span> MITRE ATT&CK 攻击手法映射</h2>
+                <div class="mitre-phases" id="mitrePhases"></div>
+            </div>
+
+            <!-- 网络拓扑 -->
+            <div class="section">
+                <h2><span class="dot"></span> 内网横向移动拓扑</h2>
+                <div class="topo-container" id="topoContainer"></div>
+            </div>
+
+            <!-- IOC -->
+            <div class="section">
+                <h2><span class="dot"></span> IOC 威胁指标</h2>
+                <div class="ioc-tabs" id="iocTabs"></div>
+                <div id="iocPanels"></div>
+            </div>
+
+            <!-- 时间线 -->
+            <div class="section">
+                <h2><span class="dot"></span> 攻击链时间线</h2>
+                <div class="timeline" id="timeline"></div>
+            </div>
+        </div>
+
+        <div class="footer">勒索病毒遥测数据可视化工具 | 安全培训专用</div>
+    </div>
+
+<script>
+// ============================================================
+// 文件加载
+// ============================================================
+var dropZone = document.getElementById('dropZone');
+var fileInput = document.getElementById('fileInput');
+var contentArea = document.getElementById('contentArea');
+
+dropZone.addEventListener('click', function() { fileInput.click(); });
+dropZone.addEventListener('dragover', function(e) {
+    e.preventDefault(); dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', function() {
+    dropZone.classList.remove('dragover');
+});
+dropZone.addEventListener('drop', function(e) {
+    e.preventDefault(); dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', function() {
+    if (fileInput.files.length) loadFile(fileInput.files[0]);
+});
+
+function loadFile(file) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            var data = JSON.parse(e.target.result);
+            renderAll(data);
+            contentArea.classList.remove('hidden');
+            dropZone.style.display = 'none';
+        } catch(err) {
+            alert('JSON 解析失败: ' + err.message);
+        }
+    };
+    reader.readAsText(file);
+}
+
+// ============================================================
+// 主渲染
+// ============================================================
+function renderAll(data) {
+    _telemetryData = data;
+    renderStats(data);
+    renderInfo(data);
+    renderMitre(data.mitre_attack || {});
+    renderTopology(data);
+    renderIOCs(data.iocs || {});
+    renderTimeline(data.event_log || []);
+}
+
+// ============================================================
+// 统计卡片（受害者ID用小字体）
+// ============================================================
+function renderStats(data) {
+    var s = data.statistics || {};
+    var disc = s.files_discovered || 0;
+    var enc = s.files_encrypted || 0;
+    var rate = disc > 0 ? Math.round(enc / disc * 100) : 0;
+    var iocs = data.iocs || {};
+    var iocCount = 0;
+    ['files','registry','processes','network','services'].forEach(function(k) {
+        iocCount += (iocs[k] || []).length;
+    });
+
+    var cards = [
+        {icon:'🆔', num: data.victim_id || '?', label:'受害者 ID', isId: true},
+        {icon:'⏱️', num: (data.elapsed_seconds || 0) + 's', label:'执行耗时'},
+        {icon:'📁', num: disc, label:'发现文件'},
+        {icon:'🔒', num: enc, label:'加密文件', accent: true},
+        {icon:'📊', num: rate + '%', label:'加密率'},
+        {icon:'🛡️', num: Object.keys(data.mitre_attack || {}).length, label:'MITRE 技术'},
+        {icon:'⚠️', num: iocCount, label:'IOC 指标'},
+        {icon:'🔬', num: data.simulate_mode ? '是' : '否', label:'模拟模式'}
+    ];
+
+    var html = '';
+    cards.forEach(function(c) {
+        html += '<div class="stat-card' + (c.accent ? ' accent' : '') + '">';
+        html += '<div class="icon">' + c.icon + '</div>';
+        html += '<div class="number' + (c.isId ? ' id-num' : '') + '">' + c.num + '</div>';
+        html += '<div class="label">' + c.label + '</div></div>';
+    });
+    document.getElementById('statsCards').innerHTML = html;
+}
+
+// ============================================================
+// 基本信息
+// ============================================================
+function renderInfo(data) {
+    var items = [
+        {label:'受害者 ID', value: data.victim_id || '?', mono:true},
+        {label:'事件类型', value: data.event_type || '?'},
+        {label:'版本', value: data.version || '?'},
+        {label:'时间戳', value: data.timestamp || '?', mono:true},
+        {label:'目标目录', value: data.target_directory || '?', mono:true},
+        {label:'模拟模式', value: data.simulate_mode ? '是 (未实际加密)' : '否 (真实加密)'},
+        {label:'执行耗时', value: (data.elapsed_seconds || 0) + ' 秒'},
+        {label:'发现文件', value: (data.statistics || {}).files_discovered || 0},
+        {label:'加密文件', value: (data.statistics || {}).files_encrypted || 0}
+    ];
+    var html = '';
+    items.forEach(function(i) {
+        html += '<div class="info-item">';
+        html += '<div class="info-label">' + i.label + '</div>';
+        html += '<div class="info-value' + (i.mono ? ' mono' : '') + '">' + i.value + '</div></div>';
+    });
+    document.getElementById('infoGrid').innerHTML = html;
+}
+
+// ============================================================
+// MITRE ATT&CK（含中文对照）
+// ============================================================
+var MITRE_ZH = {
+    'T1083': '文件和目录发现',
+    'T1486': '为影响而加密数据',
+    'T1547.001': '启动或登录自动启动执行：注册表运行键',
+    'T1053.005': '计划任务/作业：计划任务',
+    'T1490': '阻止系统恢复',
+    'T1562.001': '削弱防御：禁用或修改工具',
+    'T1552.001': '非安全存储的凭据：文件中的凭据',
+    'T1003.002': '操作系统凭据转储：安全账户管理器',
+    'T1046': '网络服务发现',
+    'T1021.002': '远程服务：SMB/Windows管理共享',
+    'T1021.001': '远程服务：远程桌面协议',
+    'T1021.003': '远程服务：分布式组件对象模型',
+    'T1560.001': '存档收集数据：通过工具存档',
+    'T1048.003': '非C2协议渗出：未加密非C2协议',
+    'T1071.004': '应用层协议：DNS',
+    'T1491.001': '内部篡改：内部破坏',
+    'T1489': '服务停止'
+};
+
+var MITRE_PHASES = [
+    {name:'发现', nameEn:'Discovery', color:'#2563eb', ids:['T1083','T1046']},
+    {name:'凭据访问', nameEn:'Credential Access', color:'#0891b2', ids:['T1552.001','T1003.002']},
+    {name:'持久化', nameEn:'Persistence', color:'#ea580c', ids:['T1547.001','T1053.005']},
+    {name:'防御规避', nameEn:'Defense Evasion', color:'#ca8a04', ids:['T1490','T1562.001']},
+    {name:'收集', nameEn:'Collection', color:'#7c3aed', ids:['T1560.001']},
+    {name:'横向移动', nameEn:'Lateral Movement', color:'#db2777', ids:['T1021.001','T1021.002','T1021.003']},
+    {name:'渗出', nameEn:'Exfiltration', color:'#991b1b', ids:['T1048.003','T1071.004']},
+    {name:'影响', nameEn:'Impact', color:'#dc2626', ids:['T1486','T1491.001','T1489']}
+];
+
+function renderMitre(mitre) {
+    var html = '';
+    MITRE_PHASES.forEach(function(phase) {
+        var matched = phase.ids.filter(function(id) { return mitre[id]; });
+        if (matched.length === 0) return;
+        html += '<div class="mitre-phase">';
+        html += '<div class="mitre-phase-header">';
+        html += '<span class="phase-badge" style="background:' + phase.color + '">' + matched.length + '</span>';
+        html += phase.name + ' (' + phase.nameEn + ')</div>';
+        html += '<div class="mitre-techniques">';
+        matched.forEach(function(id) {
+            var en = mitre[id];
+            var zh = MITRE_ZH[id] || '';
+            html += '<div class="mitre-tech">';
+            html += '<span class="tech-id">' + id + '</span>';
+            html += '<span class="tech-en">' + en + '</span>';
+            if (zh) html += '<span class="tech-zh">' + zh + '</span>';
+            html += '</div>';
+        });
+        html += '</div></div>';
+    });
+    document.getElementById('mitrePhases').innerHTML = html;
+}
+
+// ============================================================
+// 网络拓扑图（SVG）
+// ============================================================
+function renderTopology(data) {
+    var localIp = null;
+    var targets = [];
+    var events = data.event_log || [];
+
+    // 从 event_log 提取本地 IP
+    events.forEach(function(evt) {
+        var m = evt.message && evt.message.match(/本地IP[:\s]+([\d.]+)/);
+        if (m) localIp = m[1];
+    });
+
+    // 从 network IOC 提取横向移动目标
+    var iocs = data.iocs || {};
+    var networkIocs = iocs.network || [];
+    var seen = {};
+    networkIocs.forEach(function(ioc) {
+        // 匹配 SMB/WMI/RDP 到目标 IP
+        var m = ioc.match(/(?:SMB|RDP|WMI)\s+([\d.]+)/);
+        if (m && m[1] !== localIp) {
+            var ip = m[1];
+            if (!seen[ip]) {
+                seen[ip] = {ip: ip, techniques: [], success: false};
+            }
+            if (ioc.indexOf('成功') >= 0) seen[ip].success = true;
+            var tech = ioc.match(/(SMB|RDP|WMI)/);
+            if (tech && seen[ip].techniques.indexOf(tech[1]) < 0) {
+                seen[ip].techniques.push(tech[1]);
+            }
+        }
+    });
+
+    // 从 event_log 补充扫描发现的主机（标记为 scanned，非横向移动）
+    events.forEach(function(evt) {
+        var m = evt.message && evt.message.match(/主机[:\s]+([\d.]+)\s+端口/);
+        if (m && m[1] !== localIp && !seen[m[1]]) {
+            seen[m[1]] = {ip: m[1], techniques: ['扫描'], success: false, scanned: true};
+        }
+    });
+
+    // 如果没有本地 IP，从 C2 通信推断
+    if (!localIp) {
+        networkIocs.forEach(function(ioc) {
+            var m = ioc.match(/POST\s+http:\/\/([\d.]+):/);
+            if (m) localIp = '(本机)';
+        });
+    }
+    if (!localIp) localIp = '(本机)';
+
+    targets = Object.values(seen);
+    if (targets.length === 0) {
+        document.getElementById('topoContainer').innerHTML = '<div class="topo-empty">无横向移动记录</div>';
+        return;
+    }
+
+    // 星形布局：源节点居左，目标节点右侧多列网格
+    var nodeW = 120, nodeH = 52;
+    var rowH = 72;
+    var cols = targets.length > 6 ? 3 : (targets.length > 3 ? 2 : 1);
+    var rowsPerCol = Math.ceil(targets.length / cols);
+    var colSpacing = nodeW + 40;
+    var srcX = 80, srcY = Math.max(60, 30 + rowH * Math.ceil(rowsPerCol / 2));
+    var tgtStartX = 260;
+    var svgW = tgtStartX + cols * colSpacing + 30;
+    var svgH = srcY + rowH * Math.ceil(rowsPerCol / 2) + 40;
+
+    // 构建 SVG
+    var svg = '';
+    svg += '<svg class="topo-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" xmlns="http://www.w3.org/2000/svg">';
+    svg += '<defs>';
+    svg += '<marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">';
+    svg += '<polygon points="0 0, 8 3, 0 6" fill="#d97706"/></marker>';
+    svg += '<marker id="arrowhead-fail" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">';
+    svg += '<polygon points="0 0, 8 3, 0 6" fill="#ef4444"/></marker>';
+    svg += '<marker id="arrowhead-success" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">';
+    svg += '<polygon points="0 0, 8 3, 0 6" fill="#22c55e"/></marker>';
+    svg += '</defs>';
+
+    // 源节点（受害机）
+    svg += '<g class="topo-node">';
+    svg += '<rect x="' + (srcX - nodeW/2) + '" y="' + (srcY - nodeH/2) + '" width="' + nodeW + '" height="' + nodeH + '" fill="#fee2e2" stroke="#dc2626"/>';
+    svg += '<text x="' + srcX + '" y="' + (srcY - 6) + '" font-weight="700" font-size="12" fill="#991b1b">受害机</text>';
+    svg += '<text x="' + srcX + '" y="' + (srcY + 14) + '" font-size="10" fill="#b91c1c">' + escHtml(localIp) + '</text>';
+    svg += '</g>';
+
+    // 目标节点 - 多列网格，箭头全部从源节点出发
+    targets.forEach(function(t, i) {
+        var col = Math.floor(i / rowsPerCol);
+        var row = i % rowsPerCol;
+        var tx = tgtStartX + col * colSpacing;
+        var ty = 30 + row * rowH + rowH / 2;
+        var fillColor, strokeColor, statusText, edgeClass;
+        if (t.scanned) {
+            fillColor = '#fef9c3'; strokeColor = '#a16207';
+            statusText = '仅探测';
+            edgeClass = 'topo-edge';
+        } else if (t.success) {
+            fillColor = '#dcfce7'; strokeColor = '#16a34a';
+            statusText = '攻击成功 ✓';
+            edgeClass = 'topo-edge success';
+        } else {
+            fillColor = '#fee2e2'; strokeColor = '#dc2626';
+            statusText = '攻击失败 ✗';
+            edgeClass = 'topo-edge fail';
+        }
+
+        // 连线
+        var arrowRef = t.success ? 'url(#arrowhead-success)' : (t.scanned ? 'url(#arrowhead)' : 'url(#arrowhead-fail)');
+        svg += '<path class="' + edgeClass + '" d="M' + (srcX + nodeW/2 + 5) + ',' + srcY + ' L' + (tx - nodeW/2 - 5) + ',' + ty + '" marker-end="' + arrowRef + '"/>';
+
+        // 目标节点（全部深色文字，浅色背景）
+        var textColor, subColor;
+        if (t.scanned) { textColor = '#78350f'; subColor = '#a16207'; }
+        else if (t.success) { textColor = '#166534'; subColor = '#15803d'; }
+        else { textColor = '#991b1b'; subColor = '#b91c1c'; }
+        svg += '<g class="topo-node">';
+        svg += '<rect x="' + (tx - nodeW/2) + '" y="' + (ty - nodeH/2) + '" width="' + nodeW + '" height="' + nodeH + '" fill="' + fillColor + '" stroke="' + strokeColor + '"' + (t.scanned ? ' stroke-dasharray="4,2"' : '') + '/>';
+        svg += '<text x="' + tx + '" y="' + (ty - 6) + '" font-weight="700" font-size="12" fill="' + textColor + '">' + escHtml(t.ip) + '</text>';
+        svg += '<text x="' + tx + '" y="' + (ty + 14) + '" font-size="10" fill="' + subColor + '">' + t.techniques.join('/') + ' · ' + statusText + '</text>';
+        svg += '</g>';
+    });
+
+    svg += '</svg>';
+
+    // 图例
+    svg += '<div class="topo-legend">';
+    svg += '<div class="topo-legend-item"><div class="topo-legend-line" style="background:#22c55e"></div>横向移动成功</div>';
+    svg += '<div class="topo-legend-item"><div class="topo-legend-line" style="background:#ef4444;border-style:dashed"></div>横向移动失败</div>';
+    svg += '<div class="topo-legend-item"><div class="topo-legend-line" style="background:#d97706;border-style:dashed"></div>仅网络扫描发现，未发起攻击</div>';
+    svg += '</div>';
+
+    document.getElementById('topoContainer').innerHTML = svg;
+}
+
+// ============================================================
+// IOC（注册表路径完整展示）
+// ============================================================
+var IOC_TYPES = [
+    {key:'files', icon:'📄', name:'文件'},
+    {key:'registry', icon:'🔑', name:'注册表'},
+    {key:'processes', icon:'⚙️', name:'进程'},
+    {key:'network', icon:'🌐', name:'网络'},
+    {key:'services', icon:'🛑', name:'服务'}
+];
+
+function renderIOCs(iocs) {
+    var tabsHtml = '';
+    var panelsHtml = '';
+    IOC_TYPES.forEach(function(t, idx) {
+        var items = iocs[t.key] || [];
+        var activeClass = idx === 0 ? ' active' : '';
+        tabsHtml += '<button class="ioc-tab' + activeClass + '" data-idx="' + idx + '">';
+        tabsHtml += t.icon + ' ' + t.name + ' <span class="badge">' + items.length + '</span></button>';
+
+        panelsHtml += '<div class="ioc-panel' + activeClass + '" id="iocPanel' + idx + '">';
+        panelsHtml += '<div class="ioc-header">';
+        panelsHtml += '<span class="ioc-title">' + t.icon + ' ' + t.name + ' IOC (' + items.length + ')</span>';
+        if (items.length > 0) {
+            panelsHtml += '<button class="btn-copy-all" onclick="copyAllIOC(' + idx + ')">复制全部</button>';
+        }
+        panelsHtml += '</div>';
+        if (items.length === 0) {
+            panelsHtml += '<div class="ioc-empty">无 ' + t.name + ' 类型的 IOC</div>';
+        } else {
+            panelsHtml += '<div class="ioc-list">';
+            items.forEach(function(item, i) {
+                panelsHtml += '<div class="ioc-item"><span class="ioc-text">' + escHtml(item) + '</span>';
+                panelsHtml += '<button class="btn-copy" onclick="copySingle(this)">复制</button></div>';
+            });
+            panelsHtml += '</div>';
+        }
+        panelsHtml += '</div>';
+    });
+    document.getElementById('iocTabs').innerHTML = tabsHtml;
+    document.getElementById('iocPanels').innerHTML = panelsHtml;
+
+    // Tab 切换
+    document.querySelectorAll('.ioc-tab').forEach(function(tab) {
+        tab.addEventListener('click', function() {
+            document.querySelectorAll('.ioc-tab').forEach(function(t) { t.classList.remove('active'); });
+            document.querySelectorAll('.ioc-panel').forEach(function(p) { p.classList.remove('active'); });
+            tab.classList.add('active');
+            document.getElementById('iocPanel' + tab.dataset.idx).classList.add('active');
+        });
+    });
+}
+
+function copySingle(btn) {
+    var text = btn.previousElementSibling.textContent;
+    copyText(text);
+    btn.textContent = '已复制';
+    setTimeout(function() { btn.textContent = '复制'; }, 1500);
+}
+
+function copyAllIOC(idx) {
+    var iocData = _telemetryData.iocs || {};
+    var key = IOC_TYPES[idx].key;
+    var items = iocData[key] || [];
+    copyText(items.join('\n'));
+}
+
+function copyText(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch(e) {}
+    document.body.removeChild(ta);
+}
+
+// ============================================================
+// 时间线
+// ============================================================
+var PHASE_COLORS = {
+    '发现': 'phase-discovery', '加密': 'phase-encrypt',
+    'C2': 'phase-c2', '心跳': 'phase-c2',
+    '持久化': 'phase-persist',
+    '规避': 'phase-evasion', '凭据': 'phase-credential',
+    '网络': 'phase-network', '扫描': 'phase-network',
+    '横向': 'phase-lateral',
+    '外泄': 'phase-exfil', '数据': 'phase-exfil',
+    '影响': 'phase-impact', '勒索': 'phase-impact', '服务': 'phase-impact'
+};
+
+function getPhaseClass(phase) {
+    for (var key in PHASE_COLORS) {
+        if (phase.indexOf(key) >= 0) return PHASE_COLORS[key];
+    }
+    return 'phase-default';
+}
+
+function renderTimeline(events) {
+    if (events.length === 0) {
+        document.getElementById('timeline').innerHTML = '<div class="ioc-empty">无事件记录</div>';
+        return;
+    }
+    var html = '';
+    events.forEach(function(evt) {
+        var phase = evt.phase || '未知';
+        var cls = getPhaseClass(phase);
+        html += '<div class="timeline-item">';
+        html += '<div class="timeline-dot" style="background:' + getPhaseColor(cls) + '"></div>';
+        html += '<div class="timeline-content">';
+        html += '<div class="timeline-time">' + escHtml(evt.time || '') + '</div>';
+        html += '<span class="timeline-phase ' + cls + '">' + escHtml(phase) + '</span>';
+        html += '<div class="timeline-msg">' + escHtml(evt.message || '') + '</div>';
+        html += '</div></div>';
+    });
+    document.getElementById('timeline').innerHTML = html;
+}
+
+function getPhaseColor(cls) {
+    var colors = {
+        'phase-discovery':'#2563eb','phase-encrypt':'#dc2626','phase-c2':'#7c3aed',
+        'phase-persist':'#ea580c','phase-evasion':'#ca8a04','phase-credential':'#0891b2',
+        'phase-network':'#2563eb','phase-lateral':'#db2777','phase-exfil':'#991b1b',
+        'phase-impact':'#dc2626','phase-default':'#64748b'
+    };
+    return colors[cls] || '#64748b';
+}
+
+function escHtml(s) {
+    var div = document.createElement('div');
+    div.appendChild(document.createTextNode(s));
+    return div.innerHTML;
+}
+
+// 全局数据
+var _telemetryData = {};
+</script>
+</body>
+</html>

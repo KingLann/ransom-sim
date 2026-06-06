@@ -1,0 +1,39 @@
+# 编译产物
+dist/
+build/
+*.spec
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+
+# C2 服务端运行时数据（含密钥、密码、数据库）
+c2_data/
+
+# 遥测数据（运行时生成）
+ransom_sim_telemetry.json
+
+# 加密文件（运行时生成）
+*.encrypted
+
+# 勒索信（运行时生成）
+README_FOR_DECRYPT.txt
+HOW_TO_DECRYPT.txt
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 虚拟环境
+venv/
+.venv/
+env/
+.claude/

@@ -1,0 +1,3 @@
+pyaes>=0.5
+flask>=3.0.0
+pyinstaller>=6.0.0
